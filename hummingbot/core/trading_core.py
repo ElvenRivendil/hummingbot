@@ -1,9 +1,12 @@
+# /* ../hummingbot/hummingbot/core/trading_core.py */
+
 import asyncio
 import importlib
 import inspect
 import logging
 import sys
 import time
+import traceback
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
@@ -469,6 +472,7 @@ class TradingCore:
                 self._config_data = strategy_config
 
             # Initialize strategy based on type
+            self.logger().error(f"DEBUG strategy_name={strategy_name}")
             strategy_type = self.detect_strategy_type(strategy_name)
 
             if strategy_type == StrategyType.V2:
@@ -490,8 +494,13 @@ class TradingCore:
             self.logger().info(f"Strategy {strategy_name} started successfully")
             return True
 
-        except Exception as e:
-            self.logger().error(f"Failed to start strategy {strategy_name}: {e}")
+        # except Exception as e:
+        #    self.logger().error(f"Failed to start strategy {strategy_name}: {e}")
+        except Exception:
+            self.logger().exception(
+                f"Failed to start strategy {strategy_name}"
+            )
+            traceback.print_exc()
             return False
 
     async def _initialize_v2_strategy(self):

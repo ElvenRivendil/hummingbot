@@ -34,6 +34,8 @@ from hummingbot.model.trade_fill import TradeFill
 from hummingbot.remote_iface.mqtt import MQTTGateway
 
 s_logger = None
+logger = logging.getLogger(__name__)
+ui_logger = logging.getLogger("hummingbot.ui_commands")
 
 
 class HummingbotApplication(*commands):
@@ -158,6 +160,7 @@ class HummingbotApplication(*commands):
             self.logger().info(msg)
         else:
             self.app.log(msg)
+            ui_logger.info(msg)
         for notifier in self.trading_core.notifiers:
             notifier.add_message_to_queue(msg)
 

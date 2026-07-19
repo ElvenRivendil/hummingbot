@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import threading
 import time
 from collections import OrderedDict, deque
@@ -20,6 +21,8 @@ from hummingbot.core.network_iterator import NetworkStatus
 from hummingbot.core.utils.async_utils import safe_ensure_future
 from hummingbot.logger.application_warning import ApplicationWarning
 from hummingbot.user.user_balances import UserBalances
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from hummingbot.client.hummingbot_application import HummingbotApplication  # noqa: F401
@@ -84,6 +87,7 @@ class StatusCommand:
         self._expire_old_application_warnings()
         if check_dev_mode() and len(self._app_warnings) > 0:
             app_warning = self._format_application_warnings()
+            logger.warning(app_warning)
             self.notify(app_warning)
             return app_warning
 
@@ -132,6 +136,7 @@ class StatusCommand:
                         await self.strategy_status(live=True) + "\n\n Press escape key to stop update.", 0.1
                     )
                 self.app.live_updates = False
+                logger.info("Stopped live status display update.")
                 self.notify("Stopped live status display update.")
             else:
                 self.notify(await self.strategy_status())
