@@ -52,7 +52,7 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
             trading_pairs: Optional[List[str]] = None,
             trading_required: bool = True,
             domain: str = CONSTANTS.DOMAIN,
-            enable_hip3_markets: bool = True,
+            enable_hip3_markets: bool = False,
     ):
         self.hyperliquid_perpetual_address = hyperliquid_perpetual_address
         self.hyperliquid_perpetual_secret_key = hyperliquid_perpetual_secret_key
@@ -341,10 +341,17 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
         if not self._enable_hip3_markets:
             return []
 
-        exchange_info_dex = await self._api_post(
-            path_url=self.trading_pairs_request_path,
-            data={"type": CONSTANTS.DEX_ASSET_CONTEXT_TYPE},
-        )
+        try:
+            exchange_info_dex = await self._api_post(
+                path_url=self.trading_pairs_request_path,
+                data={"type": CONSTANTS.DEX_ASSET_CONTEXT_TYPE},
+            )
+        except Exception:
+            self.logger().warning(
+                "Failed to fetch HIP-3 markets; continuing without HIP-3 markets.",
+                exc_info=True,
+            )
+            return []
 
         if not isinstance(exchange_info_dex, list):
             return []
@@ -373,6 +380,7 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
 
         # Store DEX info separately for reference, don't extend universe
         self._dex_markets = exchange_info_dex
+        print("DEBUG HL universe:", [x.get("name") for x in exchange_info[0].get("universe", [])[:10]])
         # Initialize symbol map BEFORE formatting trading rules (needed for symbol lookup)
         self._initialize_trading_pair_symbols_from_exchange_info(exchange_info=exchange_info)
         # Keep base universe unchanged - only use validated perpetual indices
