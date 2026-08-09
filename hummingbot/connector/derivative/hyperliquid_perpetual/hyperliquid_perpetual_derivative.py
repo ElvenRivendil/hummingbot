@@ -382,8 +382,10 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
         self._dex_markets = exchange_info_dex
         print("DEBUG HL universe:", [x.get("name") for x in exchange_info[0].get("universe", [])[:10]])
         # Initialize symbol map BEFORE formatting trading rules (needed for symbol lookup)
-        self._initialize_trading_pair_symbols_from_exchange_info(exchange_info=exchange_info)
-        # Keep base universe unchanged - only use validated perpetual indices
+        self._initialize_trading_pair_symbols_from_exchange_info(
+            exchange_info=exchange_info,
+            quote_currency=self._trading_pairs[0].rsplit("-", 1)[1],
+        )        # Keep base universe unchanged - only use validated perpetual indices
         trading_rules_list = await self._format_trading_rules(exchange_info)
         self._trading_rules.clear()
         for trading_rule in trading_rules_list:
@@ -403,7 +405,10 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
             # Store DEX info separately for reference
             self._dex_markets = exchange_info_dex
             # Initialize trading pairs from both sources
-            self._initialize_trading_pair_symbols_from_exchange_info(exchange_info=exchange_info)
+            self._initialize_trading_pair_symbols_from_exchange_info(
+                exchange_info=exchange_info,
+                quote_currency=self._trading_pairs[0].rsplit("-", 1)[1],
+            )
         except Exception:
             self.logger().exception("There was an error requesting exchange info.")
 
@@ -999,8 +1004,8 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
             try:
                 coin_name = dex_info.get("name", "")  # e.g., 'xyz:AAPL'
                 self._is_hip3_market[coin_name] = True
-                quote = "USD"
                 trading_pair = await self.trading_pair_associated_to_exchange_symbol(symbol=coin_name)
+                quote = trading_pair.rsplit("-", 1)[1]
 
                 step_size = Decimal(str(10 ** -dex_info.get("szDecimals")))
                 price_size = Decimal(str(10 ** -len(dex_info.get("markPx").split('.')[1])))
@@ -1024,13 +1029,27 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
 
         return return_val
 
-    def _initialize_trading_pair_symbols_from_exchange_info(self, exchange_info: List):
+    def _initialize_trading_pair_symbols_from_exchange_info(
+            self,
+            exchange_info: List,
+            quote_currency: Optional[str] = None,
+    ):
         mapping = bidict()
+
+        quote = quote_currency or (
+            self._trading_pairs[0].rsplit("-", 1)[1]
+            if self._trading_pairs and "-" in self._trading_pairs[0]
+            else CONSTANTS.CURRENCY
+        )
+
         for symbol_data in filter(web_utils.is_exchange_information_valid, exchange_info[0].get("universe", [])):
             symbol = symbol_data["name"]
             base = symbol_data["name"]
-            quote = CONSTANTS.CURRENCY
             trading_pair = combine_to_hb_trading_pair(base, quote)
+            self.logger().warning(
+                f"HL SYMBOL MAP: symbol={symbol!r} base={base!r} quote={quote!r} "
+                f"trading_pair={trading_pair!r} inverse={mapping.inverse.get(trading_pair)!r}"
+            )
             if trading_pair in mapping.inverse:
                 self._resolve_trading_pair_symbols_duplicate(mapping, symbol, base, quote)
             else:
@@ -1047,12 +1066,12 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
                     if ':' in full_symbol:
                         self._is_hip3_market[full_symbol] = True
                         deployer, base = full_symbol.split(':')
-                        quote = CONSTANTS.CURRENCY
-                        symbol = f'{deployer.upper()}_{base}'
-                        # quote = "USD" if deployer == "xyz" else 'USDH'
-                        trading_pair = combine_to_hb_trading_pair(full_symbol, quote)
+                        symbol = f'{deployer.upper()}*{base}'
+                        trading_pair = combine_to_hb_trading_pair(symbol, quote)
                         if trading_pair in mapping.inverse:
-                            self._resolve_trading_pair_symbols_duplicate(mapping, full_symbol, full_symbol.upper(), quote)
+                            self._resolve_trading_pair_symbols_duplicate(
+                                mapping, full_symbol, symbol, quote
+                            )
                         else:
                             mapping[full_symbol] = trading_pair.upper()
 
