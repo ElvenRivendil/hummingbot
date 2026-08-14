@@ -380,7 +380,13 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
 
         # Store DEX info separately for reference, don't extend universe
         self._dex_markets = exchange_info_dex
-        print("DEBUG HL universe:", [x.get("name") for x in exchange_info[0].get("universe", [])[:10]])
+        universe = exchange_info[0].get("universe", [])
+        print("DEBUG HL universe:", [x.get("name") for x in universe[:10]])
+        print("DEBUG HL target symbols:", [
+            x.get("name") for x in universe
+            if x.get("name") in {"BTC", "DASH", "XMR", "SKR", "AZTEC"}
+        ])
+
         # Initialize symbol map BEFORE formatting trading rules (needed for symbol lookup)
         self._initialize_trading_pair_symbols_from_exchange_info(exchange_info=exchange_info)
         # Keep base universe unchanged - only use validated perpetual indices
@@ -970,9 +976,16 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
         price_infos: list = exchange_info_dict[1]
         return_val: list = []
         min_notional_size = Decimal(str(CONSTANTS.MIN_NOTIONAL_SIZE))
+        requested_symbols = {
+            pair.rsplit("-", 1)[0]
+            for pair in self._trading_pairs
+        }
         for coin_info, price_info in zip(coin_infos, price_infos):
             try:
-                ex_symbol = f'{coin_info["name"]}'
+                ex_symbol = coin_info["name"]
+                if ex_symbol not in requested_symbols:
+                    continue
+
                 trading_pair = await self.trading_pair_associated_to_exchange_symbol(symbol=ex_symbol)
                 step_size = Decimal(str(10 ** -coin_info.get("szDecimals")))
 
@@ -1026,14 +1039,16 @@ class HyperliquidPerpetualDerivative(PerpetualDerivativePyBase):
 
     def _initialize_trading_pair_symbols_from_exchange_info(self, exchange_info: List):
         mapping = bidict()
+        requested_pairs = {
+            pair.rsplit("-", 1)[0]: pair
+            for pair in self._trading_pairs
+        }
+
         for symbol_data in filter(web_utils.is_exchange_information_valid, exchange_info[0].get("universe", [])):
             symbol = symbol_data["name"]
-            base = symbol_data["name"]
-            quote = CONSTANTS.CURRENCY
-            trading_pair = combine_to_hb_trading_pair(base, quote)
-            if trading_pair in mapping.inverse:
-                self._resolve_trading_pair_symbols_duplicate(mapping, symbol, base, quote)
-            else:
+            trading_pair = requested_pairs.get(symbol)
+
+            if trading_pair is not None:
                 mapping[symbol] = trading_pair
 
         # Process HIP-3/DEX markets from separate _dex_markets list
